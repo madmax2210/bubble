@@ -1,0 +1,994 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Bubble Pop Motion (1P / 2P)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+    body {
+      background: #0b0f19;
+      color: #fff;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+    }
+    video { display: none; }
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+    }
+    #hud {
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      right: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      flex-wrap: wrap;
+      gap: 10px;
+      pointer-events: none;
+      z-index: 10;
+    }
+    .left-hud {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .stats {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      background: rgba(11, 15, 25, 0.72);
+      backdrop-filter: blur(8px);
+      padding: 10px 18px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      font-size: 1.05rem;
+      font-weight: 700;
+    }
+    .p1-text { color: #38bdf8; }
+    .p2-text { color: #f472b6; }
+    .hidden { display: none !important; }
+    .mode-badge {
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.2);
+      color: #38bdf8;
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .mode-badge.pose {
+      background: rgba(168, 85, 247, 0.2);
+      color: #c084fc;
+      border-color: rgba(168, 85, 247, 0.4);
+    }
+    .combo-row {
+      display: flex;
+      gap: 8px;
+    }
+    .combo-box {
+      display: inline-flex;
+      flex-direction: column;
+      gap: 4px;
+      background: rgba(11, 15, 25, 0.75);
+      backdrop-filter: blur(8px);
+      padding: 6px 12px;
+      border-radius: 12px;
+      border: 1px solid rgba(250, 204, 21, 0.45);
+      opacity: 0;
+      transform: scale(0.9);
+      transition: opacity 0.15s, transform 0.15s;
+    }
+    .combo-box.active {
+      opacity: 1;
+      transform: scale(1);
+    }
+    .combo-box.p1 { border-color: rgba(56, 189, 248, 0.6); }
+    .combo-box.p2 { border-color: rgba(244, 114, 182, 0.6); }
+    .combo-label {
+      font-size: 0.85rem;
+      font-weight: 800;
+      color: #facc15;
+      letter-spacing: 0.03em;
+    }
+    .combo-bar-bg {
+      width: 96px;
+      height: 5px;
+      background: rgba(255, 255, 255, 0.18);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .combo-bar-fill {
+      height: 100%;
+      width: 100%;
+      background: linear-gradient(90deg, #f97316, #facc15);
+      transform-origin: left;
+    }
+    .controls {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      pointer-events: auto;
+    }
+    button {
+      background: rgba(11, 15, 25, 0.75);
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      padding: 10px 14px;
+      border-radius: 999px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      backdrop-filter: blur(8px);
+      transition: transform 0.1s, background 0.15s;
+    }
+    button:active { transform: scale(0.95); }
+    button.primary {
+      background: #2563eb;
+      border-color: #3b82f6;
+      padding: 14px 32px;
+      font-size: 1.15rem;
+    }
+    .player-toggle {
+      display: flex;
+      gap: 10px;
+      background: rgba(255, 255, 255, 0.08);
+      padding: 6px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+    }
+    .player-toggle button {
+      background: transparent;
+      border: none;
+      padding: 8px 20px;
+      font-size: 0.95rem;
+    }
+    .player-toggle button.selected {
+      background: #2563eb;
+      color: #fff;
+    }
+    #overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(11, 15, 25, 0.84);
+      backdrop-filter: blur(10px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 18px;
+      text-align: center;
+      padding: 24px;
+      z-index: 20;
+    }
+    h1 { font-size: 2.2rem; letter-spacing: -0.02em; }
+    p { color: #cbd5e1; max-width: 440px; line-height: 1.5; }
+    #status { font-size: 0.9rem; color: #94a3b8; }
+  </style>
+</head>
+<body>
+  <video id="webcam" autoplay playsinline muted></video>
+  <canvas id="gameCanvas"></canvas>
+
+  <div id="hud">
+    <div class="left-hud">
+      <div class="stats">
+        <span id="p1Stat"><span id="p1Label">Score</span>: <strong id="p1ScoreVal" class="p1-text">0</strong></span>
+        <span id="p2Stat" class="hidden">P2: <strong id="p2ScoreVal" class="p2-text">0</strong></span>
+        <span>Time: <strong id="timeVal">60</strong>s</span>
+        <span id="modeBadge" class="mode-badge">Fingertip</span>
+      </div>
+      <div class="combo-row">
+        <div id="p1ComboBox" class="combo-box p1">
+          <span class="combo-label" id="p1ComboText">x2 COMBO</span>
+          <div class="combo-bar-bg"><div id="p1ComboBar" class="combo-bar-fill"></div></div>
+        </div>
+        <div id="p2ComboBox" class="combo-box p2 hidden">
+          <span class="combo-label" id="p2ComboText">x2 COMBO</span>
+          <div class="combo-bar-bg"><div id="p2ComboBar" class="combo-bar-fill"></div></div>
+        </div>
+      </div>
+    </div>
+    <div class="controls">
+      <button id="rotBtn">Rot: Auto (0°)</button>
+      <button id="flipBtn">Flip Cam</button>
+      <button id="mirrorBtn">Mirror: ON</button>
+    </div>
+  </div>
+
+  <div id="overlay">
+    <h1 id="overlayTitle">Bubble Pop Motion</h1>
+    <p id="overlayDesc">Pop bubbles quickly to build up to a 5x combo. Choose 1-Player or 2-Player mode below.</p>
+    <div class="player-toggle">
+      <button id="btn1P" class="selected">1 Player</button>
+      <button id="btn2P">2 Players</button>
+    </div>
+    <button id="startBtn" class="primary" disabled>Loading AI Models…</button>
+    <div id="status">Initializing Hand + Pose models…</div>
+  </div>
+
+  <script type="module">
+    import {
+      HandLandmarker,
+      PoseLandmarker,
+      FilesetResolver
+    } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest";
+
+    const video = document.getElementById("webcam");
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+
+    const procCanvas = document.createElement("canvas");
+    const procCtx = procCanvas.getContext("2d");
+
+    const p1Label = document.getElementById("p1Label");
+    const p1ScoreEl = document.getElementById("p1ScoreVal");
+    const p2Stat = document.getElementById("p2Stat");
+    const p2ScoreEl = document.getElementById("p2ScoreVal");
+    const timeEl = document.getElementById("timeVal");
+    const modeBadge = document.getElementById("modeBadge");
+
+    const p1ComboBox = document.getElementById("p1ComboBox");
+    const p1ComboText = document.getElementById("p1ComboText");
+    const p1ComboBar = document.getElementById("p1ComboBar");
+    const p2ComboBox = document.getElementById("p2ComboBox");
+    const p2ComboText = document.getElementById("p2ComboText");
+    const p2ComboBar = document.getElementById("p2ComboBar");
+
+    const overlay = document.getElementById("overlay");
+    const overlayTitle = document.getElementById("overlayTitle");
+    const overlayDesc = document.getElementById("overlayDesc");
+    const btn1P = document.getElementById("btn1P");
+    const btn2P = document.getElementById("btn2P");
+    const startBtn = document.getElementById("startBtn");
+    const statusEl = document.getElementById("status");
+    const rotBtn = document.getElementById("rotBtn");
+    const flipBtn = document.getElementById("flipBtn");
+    const mirrorBtn = document.getElementById("mirrorBtn");
+
+    // --- Models & Tracking State ---
+    let handLandmarker = null;
+    let poseLandmarker = null;
+    let trackingMode = "HAND"; // "HAND" or "POSE"
+    let handLostSince = 0;
+    let lastHandProbeTime = 0;
+
+    // --- Orientation & Camera State ---
+    let facingMode = "user";
+    let isMirrored = true;
+    let rotMode = "auto";
+    let rotationDeg = 0;
+    let motionListenerAttached = false;
+
+    // --- Game & Player State ---
+    const COMBO_WINDOW_MS = 1600;
+    let playerCount = 1;
+    let isPlaying = false;
+    let timeLeft = 60;
+    let timerInterval = null;
+    let lastVideoTime = -1;
+    let lastFrameTime = performance.now();
+    let spawnTimer = 0;
+
+    const players = [
+      { id: 0, name: "P1", color: "#38bdf8", score: 0, maxCombo: 0, comboCount: 0, mult: 1, lastPop: 0 },
+      { id: 1, name: "P2", color: "#f472b6", score: 0, maxCombo: 0, comboCount: 0, mult: 1, lastPop: 0 }
+    ];
+
+    // 8 cursors: 0-3 belong to P1 (2 hands, 2 feet), 4-7 belong to P2 (2 hands, 2 feet)
+    const cursors = Array.from({ length: 8 }, (_, i) => ({
+      playerIdx: i < 4 ? 0 : 1,
+      x: -100,
+      y: -100,
+      active: false,
+      color: i < 4 ? "#38bdf8" : "#f472b6",
+      radiusScale: 0.035
+    }));
+
+    let bubbles = [];
+    let particles = [];
+    let popups = [];
+
+    // --- Audio ---
+    let audioCtx = null;
+    function initAudio() {
+      if (!audioCtx) {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new AudioContext();
+      }
+      if (audioCtx.state === "suspended") audioCtx.resume();
+    }
+
+    function playPopSound(isBonus = false, mult = 1) {
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      const pitchBoost = 1 + (mult - 1) * 0.14;
+      osc.type = isBonus ? "triangle" : "sine";
+      osc.frequency.setValueAtTime((isBonus ? 520 : 340) * pitchBoost, now);
+      osc.frequency.exponentialRampToValueAtTime((isBonus ? 1100 : 780) * pitchBoost, now + 0.09);
+      gain.gain.setValueAtTime(0.25, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.13);
+    }
+
+    // --- Orientation Detection ---
+    function updateRotLabel() {
+      rotBtn.textContent = rotMode === "auto" ? `Rot: Auto (${rotationDeg}°)` : `Rot: ${rotationDeg}°`;
+    }
+
+    function getScreenAngle() {
+      if (screen.orientation && typeof screen.orientation.angle === "number") {
+        return screen.orientation.angle;
+      }
+      return typeof window.orientation === "number" ? (window.orientation + 360) % 360 : 0;
+    }
+
+    function handleDeviceMotion(e) {
+      if (rotMode !== "auto") return;
+      const g = e.accelerationIncludingGravity;
+      if (!g || g.x === null || g.y === null) return;
+
+      const ax = g.x;
+      const ay = g.y;
+      const threshold = 5.5;
+
+      let physAngle = null;
+      if (Math.abs(ay) > Math.abs(ax) + 1.5) {
+        if (ay < -threshold) physAngle = 0;
+        else if (ay > threshold) physAngle = 180;
+      } else if (Math.abs(ax) > Math.abs(ay) + 1.5) {
+        if (ax > threshold) physAngle = 90;
+        else if (ax < -threshold) physAngle = 270;
+      }
+
+      if (physAngle === null) return;
+      const needed = (physAngle - getScreenAngle() + 360) % 360;
+      if (needed !== rotationDeg) {
+        rotationDeg = needed;
+        updateRotLabel();
+      }
+    }
+
+    async function enableMotionSensors() {
+      if (motionListenerAttached) return;
+      try {
+        if (typeof DeviceMotionEvent !== "undefined" && typeof DeviceMotionEvent.requestPermission === "function") {
+          const perm = await DeviceMotionEvent.requestPermission();
+          if (perm !== "granted") return;
+        }
+        window.addEventListener("devicemotion", handleDeviceMotion);
+        motionListenerAttached = true;
+      } catch {}
+    }
+
+    // --- Resize ---
+    function resize() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+    window.addEventListener("resize", resize);
+    resize();
+
+    function setTrackingMode(mode) {
+      if (trackingMode === mode) return;
+      trackingMode = mode;
+      if (mode === "HAND") {
+        modeBadge.textContent = "Fingertip";
+        modeBadge.classList.remove("pose");
+      } else {
+        modeBadge.textContent = "Full Body";
+        modeBadge.classList.add("pose");
+      }
+      cursors.forEach((c) => (c.active = false));
+    }
+
+    // --- Initialize MediaPipe (Supports up to 2 Players) ---
+    async function initMediaPipe() {
+      try {
+        const vision = await FilesetResolver.forVisionTasks(
+          "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/wasm"
+        );
+
+        const [handModel, poseModel] = await Promise.all([
+          HandLandmarker.createFromOptions(vision, {
+            baseOptions: {
+              modelAssetPath:
+                "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
+              delegate: "GPU"
+            },
+            runningMode: "VIDEO",
+            numHands: 4,
+            minHandDetectionConfidence: 0.5,
+            minHandPresenceConfidence: 0.5,
+            minTrackingConfidence: 0.5
+          }),
+          PoseLandmarker.createFromOptions(vision, {
+            baseOptions: {
+              modelAssetPath:
+                "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task",
+              delegate: "GPU"
+            },
+            runningMode: "VIDEO",
+            numPoses: 2,
+            minPoseDetectionConfidence: 0.45,
+            minPosePresenceConfidence: 0.45,
+            minTrackingConfidence: 0.45
+          })
+        ]);
+
+        handLandmarker = handModel;
+        poseLandmarker = poseModel;
+        statusEl.textContent = "Models ready. Tap Start to enable camera.";
+        startBtn.textContent = "Start Game";
+        startBtn.disabled = false;
+      } catch (err) {
+        statusEl.textContent = "Error loading models: " + err.message;
+      }
+    }
+
+    // --- Camera ---
+    async function startCamera() {
+      if (video.srcObject) {
+        video.srcObject.getTracks().forEach((t) => t.stop());
+      }
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode: { ideal: facingMode },
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+          frameRate: { ideal: 30 }
+        },
+        audio: false
+      });
+      video.srcObject = stream;
+      await video.play();
+    }
+
+    // --- Coordinate Mapping ---
+    function getVideoTransform() {
+      const vw = video.videoWidth || 1280;
+      const vh = video.videoHeight || 720;
+      const isSideways = rotationDeg === 90 || rotationDeg === 270;
+      const effW = isSideways ? vh : vw;
+      const effH = isSideways ? vw : vh;
+
+      const cw = canvas.width;
+      const ch = canvas.height;
+      const scale = Math.max(cw / effW, ch / effH);
+      const drawW = effW * scale;
+      const drawH = effH * scale;
+      const offsetX = (cw - drawW) / 2;
+      const offsetY = (ch - drawH) / 2;
+      return { vw, vh, effW, effH, scale, drawW, drawH, offsetX, offsetY };
+    }
+
+    function getUprightMLSource(t) {
+      if (rotationDeg === 0) return video;
+
+      const maxDim = 480;
+      const pScale = maxDim / Math.max(t.effW, t.effH);
+      const pw = Math.round(t.effW * pScale);
+      const ph = Math.round(t.effH * pScale);
+
+      if (procCanvas.width !== pw || procCanvas.height !== ph) {
+        procCanvas.width = pw;
+        procCanvas.height = ph;
+      }
+
+      procCtx.save();
+      procCtx.translate(pw / 2, ph / 2);
+      procCtx.rotate((rotationDeg * Math.PI) / 180);
+      procCtx.drawImage(video, (-t.vw * pScale) / 2, (-t.vh * pScale) / 2, t.vw * pScale, t.vh * pScale);
+      procCtx.restore();
+
+      return procCanvas;
+    }
+
+    function mapLandmarkToCanvas(lm, t) {
+      const normX = isMirrored ? 1 - lm.x : lm.x;
+      return {
+        x: t.offsetX + normX * t.drawW,
+        y: t.offsetY + lm.y * t.drawH
+      };
+    }
+
+    function updateCursor(idx, pos, smoothing, radiusScale) {
+      const c = cursors[idx];
+      c.radiusScale = radiusScale;
+      if (!c.active) {
+        c.x = pos.x;
+        c.y = pos.y;
+        c.active = true;
+      } else {
+        c.x += (pos.x - c.x) * smoothing;
+        c.y += (pos.y - c.y) * smoothing;
+      }
+    }
+
+    // --- Adaptive 1P / 2P Tracking ---
+    function runAdaptiveTracking(now, t) {
+      const source = getUprightMLSource(t);
+      const activeThisFrame = new Set();
+
+      if (trackingMode === "HAND") {
+        const res = handLandmarker.detectForVideo(source, now);
+        const detected = res.landmarks || [];
+
+        if (detected.length > 0) {
+          handLostSince = 0;
+          let p1Slot = 0;
+          let p2Slot = 4;
+
+          for (const handLm of detected) {
+            const pos = mapLandmarkToCanvas(handLm[8], t); // Index fingertip
+            const pIdx = playerCount === 1 ? 0 : (pos.x < canvas.width / 2 ? 0 : 1);
+
+            if (pIdx === 0 && p1Slot < 2) {
+              updateCursor(p1Slot, pos, 0.88, 0.03);
+              activeThisFrame.add(p1Slot);
+              p1Slot++;
+            } else if (pIdx === 1 && p2Slot < 6) {
+              updateCursor(p2Slot, pos, 0.88, 0.03);
+              activeThisFrame.add(p2Slot);
+              p2Slot++;
+            }
+          }
+        } else {
+          if (!handLostSince) handLostSince = now;
+          if (now - handLostSince > 600) {
+            setTrackingMode("POSE");
+            lastHandProbeTime = now;
+          }
+        }
+      } else {
+        const res = poseLandmarker.detectForVideo(source, now);
+        const poses = res.landmarks || [];
+        let shouldProbeHands = now - lastHandProbeTime > 1000;
+
+        if (poses.length > 0) {
+          // Map each pose to its center X on canvas
+          const mappedPoses = poses.map((lm) => {
+            const ls = lm[11];
+            const rs = lm[12];
+            const centerLm = ls && rs ? { x: (ls.x + rs.x) * 0.5, y: (ls.y + rs.y) * 0.5 } : lm[0];
+            const centerPos = mapLandmarkToCanvas(centerLm, t);
+            const shoulderSpan = ls && rs ? Math.abs(ls.x - rs.x) : 0;
+            return { lm, centerX: centerPos.x, shoulderSpan };
+          });
+
+          // Sort left-to-right
+          mappedPoses.sort((a, b) => a.centerX - b.centerX);
+
+          // Assign to P1 (0) or P2 (1)
+          const assigned = [];
+          if (playerCount === 1) {
+            assigned.push({ pIdx: 0, lm: mappedPoses[0].lm, span: mappedPoses[0].shoulderSpan });
+          } else if (mappedPoses.length >= 2) {
+            assigned.push({ pIdx: 0, lm: mappedPoses[0].lm, span: mappedPoses[0].shoulderSpan });
+            assigned.push({ pIdx: 1, lm: mappedPoses[1].lm, span: mappedPoses[1].shoulderSpan });
+          } else {
+            const pIdx = mappedPoses[0].centerX < canvas.width / 2 ? 0 : 1;
+            assigned.push({ pIdx, lm: mappedPoses[0].lm, span: mappedPoses[0].shoulderSpan });
+          }
+
+          for (const { pIdx, lm, span } of assigned) {
+            const base = pIdx * 4;
+            // Hands
+            [[15, 19], [16, 20]].forEach(([wIdx, iIdx], i) => {
+              const w = lm[wIdx];
+              const idx = lm[iIdx];
+              if (w && w.visibility > 0.45) {
+                const target = idx && idx.visibility > 0.45
+                  ? { x: (w.x + idx.x) * 0.5, y: (w.y + idx.y) * 0.5 }
+                  : w;
+                updateCursor(base + i, mapLandmarkToCanvas(target, t), 0.82, 0.048);
+                activeThisFrame.add(base + i);
+              }
+            });
+            // Feet
+            [27, 28].forEach((ankleIdx, i) => {
+              const ankle = lm[ankleIdx];
+              if (ankle && ankle.visibility > 0.55) {
+                updateCursor(base + 2 + i, mapLandmarkToCanvas(ankle, t), 0.78, 0.05);
+                activeThisFrame.add(base + 2 + i);
+              }
+            });
+
+            if (span > 0.38) shouldProbeHands = true;
+          }
+        } else {
+          shouldProbeHands = true;
+        }
+
+        if (shouldProbeHands && now - lastHandProbeTime > 400) {
+          lastHandProbeTime = now;
+          const handRes = handLandmarker.detectForVideo(source, now + 1);
+          if (handRes.landmarks && handRes.landmarks.length > 0) {
+            const h = handRes.landmarks[0];
+            const handSize = Math.hypot(h[0].x - h[9].x, h[0].y - h[9].y);
+            if (handSize > 0.09) {
+              setTrackingMode("HAND");
+              handLostSince = 0;
+            }
+          }
+        }
+      }
+
+      // Deactivate any cursor not updated this frame
+      for (let i = 0; i < cursors.length; i++) {
+        if (!activeThisFrame.has(i)) cursors[i].active = false;
+      }
+    }
+
+    // --- Combo Logic ---
+    function registerPop(playerIdx, now) {
+      const p = players[playerIdx];
+      if (now - p.lastPop <= COMBO_WINDOW_MS) {
+        p.comboCount++;
+      } else {
+        p.comboCount = 1;
+      }
+      p.lastPop = now;
+      if (p.comboCount > p.maxCombo) p.maxCombo = p.comboCount;
+
+      if (p.comboCount >= 15) p.mult = 5;
+      else if (p.comboCount >= 10) p.mult = 4;
+      else if (p.comboCount >= 6) p.mult = 3;
+      else if (p.comboCount >= 3) p.mult = 2;
+      else p.mult = 1;
+
+      return p.mult;
+    }
+
+    function updateComboHUD(now) {
+      const ui = [
+        { p: players[0], box: p1ComboBox, text: p1ComboText, bar: p1ComboBar },
+        { p: players[1], box: p2ComboBox, text: p2ComboText, bar: p2ComboBar }
+      ];
+
+      ui.forEach(({ p, box, text, bar }, idx) => {
+        if (idx === 1 && playerCount === 1) {
+          box.classList.add("hidden");
+          return;
+        }
+        box.classList.remove("hidden");
+        const elapsed = now - p.lastPop;
+        if (p.comboCount >= 2 && elapsed < COMBO_WINDOW_MS) {
+          const pct = Math.max(0, 1 - elapsed / COMBO_WINDOW_MS);
+          box.classList.add("active");
+          const prefix = playerCount === 2 ? `${p.name} ` : "";
+          text.textContent = p.mult > 1
+            ? `${prefix}x${p.mult} (${p.comboCount})`
+            : `${prefix}${p.comboCount} STREAK`;
+          bar.style.transform = `scaleX(${pct})`;
+        } else {
+          if (elapsed >= COMBO_WINDOW_MS && p.comboCount > 0) {
+            p.comboCount = 0;
+            p.mult = 1;
+          }
+          box.classList.remove("active");
+        }
+      });
+    }
+
+    // --- Game Entities ---
+    function spawnBubble() {
+      const isBonus = Math.random() < 0.15;
+      const minDim = Math.min(canvas.width, canvas.height);
+      const radius = isBonus ? minDim * 0.045 : minDim * (0.055 + Math.random() * 0.025);
+      const colors = ["#38bdf8", "#a855f7", "#34d399", "#fb7185", "#f97316"];
+
+      bubbles.push({
+        x: radius + Math.random() * (canvas.width - radius * 2),
+        y: canvas.height + radius,
+        r: radius,
+        vy: -(115 + Math.random() * 115) * (isBonus ? 1.35 : 1),
+        swayAmp: 20 + Math.random() * 35,
+        swayFreq: 1.2 + Math.random() * 1.5,
+        phase: Math.random() * Math.PI * 2,
+        color: isBonus ? "#facc15" : colors[Math.floor(Math.random() * colors.length)],
+        points: isBonus ? 5 : 1,
+        isBonus
+      });
+    }
+
+    function spawnParticles(x, y, color) {
+      for (let i = 0; i < 14; i++) {
+        const angle = (Math.PI * 2 * i) / 14 + Math.random() * 0.3;
+        const speed = 90 + Math.random() * 180;
+        particles.push({
+          x, y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          r: 3 + Math.random() * 4,
+          life: 1,
+          color
+        });
+      }
+    }
+
+    // --- Game Flow ---
+    function startGame() {
+      players.forEach((p) => {
+        p.score = 0;
+        p.maxCombo = 0;
+        p.comboCount = 0;
+        p.mult = 1;
+        p.lastPop = 0;
+      });
+      p1Label.textContent = playerCount === 2 ? "P1" : "Score";
+      p1ScoreEl.textContent = "0";
+      p2ScoreEl.textContent = "0";
+      p2Stat.classList.toggle("hidden", playerCount === 1);
+
+      timeLeft = 60;
+      bubbles = [];
+      particles = [];
+      popups = [];
+      timeEl.textContent = timeLeft;
+      isPlaying = true;
+      overlay.classList.add("hidden");
+
+      clearInterval(timerInterval);
+      timerInterval = setInterval(() => {
+        timeLeft--;
+        timeEl.textContent = timeLeft;
+        if (timeLeft <= 0) endGame();
+      }, 1000);
+    }
+
+    function endGame() {
+      isPlaying = false;
+      clearInterval(timerInterval);
+      p1ComboBox.classList.remove("active");
+      p2ComboBox.classList.remove("active");
+
+      if (playerCount === 1) {
+        overlayTitle.textContent = `Time's Up! Score: ${players[0].score}`;
+        overlayDesc.textContent = `Best Streak: ${players[0].maxCombo} pops. Ready for another round?`;
+      } else {
+        const s1 = players[0].score;
+        const s2 = players[1].score;
+        if (s1 > s2) overlayTitle.textContent = "Player 1 Wins!";
+        else if (s2 > s1) overlayTitle.textContent = "Player 2 Wins!";
+        else overlayTitle.textContent = "It's a Tie!";
+        overlayDesc.textContent = `P1: ${s1} pts (Best streak: ${players[0].maxCombo})  •  P2: ${s2} pts (Best streak: ${players[1].maxCombo})`;
+      }
+
+      startBtn.textContent = "Play Again";
+      overlay.classList.remove("hidden");
+    }
+
+    // --- Main Loop ---
+    function loop(now) {
+      const dt = Math.min((now - lastFrameTime) / 1000, 0.1);
+      lastFrameTime = now;
+
+      const t = getVideoTransform();
+
+      // 1. Draw Camera Feed
+      ctx.save();
+      if (video.readyState >= 2) {
+        ctx.translate(canvas.width / 2, canvas.height / 2);
+        if (isMirrored) ctx.scale(-1, 1);
+        ctx.rotate((rotationDeg * Math.PI) / 180);
+        const rawW = t.vw * t.scale;
+        const rawH = t.vh * t.scale;
+        ctx.drawImage(video, -rawW / 2, -rawH / 2, rawW, rawH);
+      } else {
+        ctx.fillStyle = "#0b0f19";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+      }
+      ctx.restore();
+
+      ctx.fillStyle = "rgba(11, 15, 25, 0.25)";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // Center divider line in 2P mode
+      if (playerCount === 2) {
+        ctx.save();
+        ctx.setLineDash([12, 12]);
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.25)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(canvas.width / 2, 0);
+        ctx.lineTo(canvas.width / 2, canvas.height);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 2. Run Adaptive Tracking
+      if (handLandmarker && poseLandmarker && video.readyState >= 2 && video.currentTime !== lastVideoTime) {
+        lastVideoTime = video.currentTime;
+        runAdaptiveTracking(now, t);
+      }
+
+      // 3. Combo HUD
+      if (isPlaying) updateComboHUD(now);
+
+      // 4. Spawn & Update Bubbles (slightly faster spawn in 2P)
+      if (isPlaying) {
+        spawnTimer += dt;
+        const spawnInterval = playerCount === 2 ? 0.42 : 0.6;
+        const maxBubbles = playerCount === 2 ? 18 : 13;
+        if (spawnTimer > spawnInterval && bubbles.length < maxBubbles) {
+          spawnBubble();
+          spawnTimer = 0;
+        }
+      }
+
+      const minDim = Math.min(canvas.width, canvas.height);
+
+      for (let i = bubbles.length - 1; i >= 0; i--) {
+        const b = bubbles[i];
+        b.y += b.vy * dt;
+        b.phase += b.swayFreq * dt;
+        const drawX = b.x + Math.sin(b.phase) * b.swayAmp;
+
+        let popped = false;
+        if (isPlaying) {
+          for (const c of cursors) {
+            if (!c.active) continue;
+            const cRadius = minDim * c.radiusScale;
+            if (Math.hypot(c.x - drawX, c.y - b.y) < b.r + cRadius) {
+              popped = true;
+              const p = players[c.playerIdx];
+              const mult = registerPop(c.playerIdx, now);
+              const pts = b.points * mult;
+              p.score += pts;
+              if (c.playerIdx === 0) p1ScoreEl.textContent = p.score;
+              else p2ScoreEl.textContent = p.score;
+
+              playPopSound(b.isBonus, mult);
+              spawnParticles(drawX, b.y, playerCount === 2 ? p.color : b.color);
+              popups.push({
+                x: drawX,
+                y: b.y,
+                text: mult > 1 ? `+${pts} (x${mult})` : `+${pts}`,
+                life: 1,
+                color: playerCount === 2 ? p.color : (mult > 1 ? "#facc15" : "#fff")
+              });
+              break;
+            }
+          }
+        }
+
+        if (popped || b.y < -b.r * 2) {
+          bubbles.splice(i, 1);
+          continue;
+        }
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(drawX, b.y, b.r, 0, Math.PI * 2);
+        ctx.fillStyle = b.color + "55";
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = b.color;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(drawX - b.r * 0.3, b.y - b.r * 0.3, b.r * 0.22, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(255, 255, 255, 0.55)";
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // 5. Particles
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.life -= dt * 2.2;
+        if (p.life <= 0) {
+          particles.splice(i, 1);
+          continue;
+        }
+        ctx.save();
+        ctx.globalAlpha = p.life;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fillStyle = p.color;
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // 6. Popups
+      for (let i = popups.length - 1; i >= 0; i--) {
+        const pop = popups[i];
+        pop.y -= 65 * dt;
+        pop.life -= dt * 1.5;
+        if (pop.life <= 0) {
+          popups.splice(i, 1);
+          continue;
+        }
+        ctx.save();
+        ctx.globalAlpha = pop.life;
+        ctx.font = "bold 28px sans-serif";
+        ctx.fillStyle = pop.color;
+        ctx.textAlign = "center";
+        ctx.fillText(pop.text, pop.x, pop.y);
+        ctx.restore();
+      }
+
+      // 7. Cursors
+      for (const c of cursors) {
+        if (!c.active) continue;
+        const r = minDim * c.radiusScale;
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
+        ctx.fillStyle = c.color + "33";
+        ctx.fill();
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = c.color;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      requestAnimationFrame(loop);
+    }
+
+    // --- Events ---
+    btn1P.addEventListener("click", () => {
+      playerCount = 1;
+      btn1P.classList.add("selected");
+      btn2P.classList.remove("selected");
+    });
+
+    btn2P.addEventListener("click", () => {
+      playerCount = 2;
+      btn2P.classList.add("selected");
+      btn1P.classList.remove("selected");
+    });
+
+    startBtn.addEventListener("click", async () => {
+      initAudio();
+      await enableMotionSensors();
+      if (!video.srcObject) {
+        statusEl.textContent = "Requesting camera access…";
+        try {
+          await startCamera();
+        } catch (err) {
+          statusEl.textContent = "Camera blocked. Ensure you are using HTTPS.";
+          return;
+        }
+      }
+      startGame();
+    });
+
+    rotBtn.addEventListener("click", () => {
+      const cycle = ["auto", 0, 90, 180, 270];
+      const next = cycle[(cycle.indexOf(rotMode) + 1) % cycle.length];
+      rotMode = next;
+      if (rotMode !== "auto") rotationDeg = rotMode;
+      updateRotLabel();
+    });
+
+    flipBtn.addEventListener("click", async () => {
+      facingMode = facingMode === "user" ? "environment" : "user";
+      if (video.srcObject) await startCamera();
+    });
+
+    mirrorBtn.addEventListener("click", () => {
+      isMirrored = !isMirrored;
+      mirrorBtn.textContent = `Mirror: ${isMirrored ? "ON" : "OFF"}`;
+    });
+
+    initMediaPipe();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
